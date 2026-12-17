@@ -9,7 +9,7 @@ package keiyoushi.runtime.webviewpatch
  * call find              ; request.headers.HasHeader(name), inlined to a find
  * cmp/test ...
  * jne after_set          ; header already set: skip the inject
- * call host_package_name
+ * call host_package_name ; M159 and earlier; M161+ load the package from globals instead (no call)
  * call SetHeader         ; cors_exempt_headers.SetHeader(name, package)
  * after_set:
  * ```
@@ -17,6 +17,9 @@ package keiyoushi.runtime.webviewpatch
  * The patch turns that `jne` into an unconditional jump, so the code always takes the branch it already takes
  * when the page set the header itself. A short `jne` (75 rel8) becomes `jmp` (eb rel8), one changed byte; a
  * near one (0f 85 rel32) becomes `nop; jmp rel32` (90 e9 rel32), the same target.
+ *
+ * The inject holds two calls through M159 (host package name, then SetHeader); from M161 the package name is
+ * read from globals with RIP-relative loads, leaving one call (SetHeader), so the guard accepts one or two.
  *
  * Fail-closed: it emits only when exactly one caller of the getter carries that exact chain.
  *
@@ -130,9 +133,9 @@ internal class X64Locator(private val elf: Elf) {
 
     /**
      * The find-guard after the getter call at [call]: the first `jne` within [GUARD_SCAN] bytes that has exactly
-     * one call (the lookup) between the getter call and itself, and that jumps forward over exactly two calls
-     * (the package name, then SetHeader) to land right after the second. Every call counted here targets a
-     * function entry ([isEntry]), so a stray `e8` byte inside another instruction can't pass for one.
+     * one call (the lookup) between the getter call and itself, and that jumps forward over one or two calls
+     * (SetHeader, optionally preceded by the package-name call) to land right after the last. Every call counted
+     * here targets a function entry ([isEntry]), so a stray `e8` byte inside another instruction can't pass for one.
      */
     private fun guardAfter(call: Int, getter: Long): Site? {
         val after = call + CALL_LEN
@@ -154,8 +157,8 @@ internal class X64Locator(private val elf: Elf) {
             if (dest <= p + len || dest - p > MAX_SKIP || dest > window.size) continue
             val before = callsIn(0, p)
             val inside = callsIn(p + len, dest)
-            if (before.size != 1 || inside.size != 2 || inside[1].first + CALL_LEN != dest) continue
-            if (inside[0].second == inside[1].second || inside.any { it.second == getter } || before[0].second == getter) continue
+            if (before.size != 1 || inside.size !in 1..2 || inside.last().first + CALL_LEN != dest) continue
+            if ((inside.size == 2 && inside[0].second == inside[1].second) || inside.any { it.second == getter } || before[0].second == getter) continue
             return Site(after + p, len, after + dest)
         }
         return null

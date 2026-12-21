@@ -49,8 +49,14 @@ internal class X64Locator(private val elf: Elf) {
         if (sites.size != 1) return LocateResult.noMatch("no unique find-guard after the getter (${sites.size} found)")
         val s = sites[0]
         val patch = if (s.len == SHORT_JCC_LEN) {
+            // short jne (75 rel8) -> jmp (eb rel8): only the opcode byte changes, so the live write never tears.
             byteArrayOf(JMP_REL8.toByte(), elf.slice(s.jcc + 1, 1)[0])
         } else {
+            // near jne (0f 85 rel32) -> nop; jmp rel32 (90 e9 rel32): two bytes change, and both differ. writeMem
+            // lands a small patch as one aligned store by widening it to the 4- or 8-byte word that holds it, but no
+            // single aligned store can cover two bytes that straddle an 8-byte word, so fail closed there and leave
+            // the header in place rather than risk a thread reading a half-written instruction.
+            if (va(s.jcc) and 7L == 7L) return LocateResult.noMatch("near find-guard straddles an 8-byte word")
             byteArrayOf(NOP.toByte(), JMP_REL32.toByte())
         }
         val verifyFoff = s.jcc - VERIFY_LEAD

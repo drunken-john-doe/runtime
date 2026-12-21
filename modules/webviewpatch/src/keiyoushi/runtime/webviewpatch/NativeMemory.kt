@@ -295,8 +295,10 @@ internal object NativeMemory {
      * VMA — so no CPU keeps executing the stale cached instruction and no user-space clear/`IC IVAU`+`DSB`+`ISB`
      * is needed. A plain store from the thread's own page would NOT be coherent; this cross-mapping path is.
      *
-     * Concurrent modification: each patch lands as a single 4-byte-aligned store (no torn write). The kernel copies
-     * a write under 4 bytes one byte at a time, so a 2-byte Thumb patch is widened to the aligned word around it.
+     * Concurrent modification: each patch lands as a single aligned store (no torn write). The kernel copies a
+     * write of fewer than 4 bytes a byte at a time, so a sub-word patch is widened to the smallest aligned machine
+     * word that wholly holds it: a 2-byte Thumb patch to its 4-byte word, and a 2-byte x86_64 near find-guard patch
+     * (nop + jmp, both bytes changed) to the 8-byte word when it would otherwise straddle a 4-byte one.
      * The out-of-line `paciasp`->`ret` swap isn't on ARM's CMODX safe-to-modify-while-executing list (the
      * inlined `bl`->`nop` is), and the patch is process-wide, so another running WebView could execute the
      * adder mid-swap. Safety doesn't rest on ordering: the old and new words are each independently valid, so
@@ -304,12 +306,16 @@ internal object NativeMemory {
      * ptrace I-cache flush above leaves no CPU on the stale word.
      */
     fun writeMem(address: Long, bytes: ByteArray): Boolean = try {
-        val wordStart = address and 3L.inv()
-        val widen = bytes.size < 4 && address - wordStart + bytes.size <= 4
-        val at = if (widen) wordStart else address
-        val data = if (widen) {
-            val word = readMem(wordStart, 4) ?: return false
-            bytes.copyInto(word, (address - wordStart).toInt())
+        val frame = when {
+            bytes.size !in 1..7 -> 0L // nothing to widen (empty, or already a full 8-byte word or larger)
+            (address and 3L) + bytes.size <= 4L -> 4L
+            (address and 7L) + bytes.size <= 8L -> 8L
+            else -> 0L // written in place: only a short patch (one changed byte, no tear) reaches this, never a near one
+        }
+        val at = if (frame == 0L) address else address and (frame - 1L).inv()
+        val data = if (frame != 0L && frame.toInt() != bytes.size) {
+            val word = readMem(at, frame.toInt()) ?: return false
+            bytes.copyInto(word, (address - at).toInt())
             word
         } else {
             bytes

@@ -139,7 +139,7 @@ internal fun hostUnsupportedReason(vmName: String?, osArch: String?, mapsReadabl
     if (vmName?.contains("Dalvik", ignoreCase = true) != true) return "this isn't an Android WebView runtime"
     if (!mapsReadable) return "/proc/self/maps isn't readable"
     val arch = osArch?.lowercase().orEmpty()
-    if (arch.contains("aarch64") || arch.contains("arm") || arch == "x86_64" || arch == "amd64") return null
+    if (arch.contains("aarch64") || arch.contains("arm") || arch == "x86_64") return null
     return if (arch.isBlank()) "this device's CPU isn't covered" else "$osArch devices aren't covered"
 }
 

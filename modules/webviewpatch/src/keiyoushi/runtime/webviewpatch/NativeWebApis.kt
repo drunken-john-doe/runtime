@@ -153,8 +153,21 @@ internal object NativeWebApis {
      *  - [Gate.NO_BINDER]: only when the `no-binder-drop` browser-side patch is live in this process (see the class
      *    note and [NoBinderDropState]); without it a gesture-driven `navigator.share()` would kill the renderer.
      *
-     * `InstalledApp` is deliberately absent (WebView registers no binder; a call kills the renderer). `SharedWorker`
-     * is capped at 160: from 161 `AwContentBrowserClient::AllowSharedWorker` refuses every shared worker.
+     * A further batch of page-visible APIs is enabled: `PeriodicBackgroundSync`, `PaymentApp`, `ScrollbarColor`,
+     * `ScrollbarWidth`, `WebAppLaunchQueue`, `WebIdentityDigitalCredentials` and `WebHID`. Chrome for Android ships
+     * them and WebView switches them off (`aw_field_trials.cc`); WebView carries no delegate for any of them but
+     * checks for one everywhere, so the interface appears to a feature-detecting page and a call fails cleanly (e.g.
+     * `PeriodicBackgroundSync` raises `UnknownError`; `WebHID` lists no devices and is not exposed in a service
+     * worker, whose binding is absent) rather than crashing the renderer. `PaymentApp` starts at 138: on
+     * earlier builds WebView keeps `PaymentRequest`, which it depends on, switched off (`kWebPayments`), so turning
+     * it on adds nothing.
+     *
+     * Left off on purpose: `BackgroundFetch` (a `fetch()` would be accepted but never run, `BackgroundFetchDelegateProxy`
+     * returning without a delegate, so a page that used it would wait forever where today it takes another path);
+     * `InstalledApp` (WebView registers no binder, so a call kills the renderer); and `FedCm`, `WebOTP`,
+     * `DigitalGoods`, `LanguageDetectionAPI` and `TranslationAPI` (a browser-side `CHECK` for the first, a missing
+     * binding for the rest). `SharedWorker` is capped at 160: from 161 `AwContentBrowserClient::AllowSharedWorker`
+     * refuses every shared worker.
      */
     private val FEATURES = listOf(
         BlinkFeature("Notifications"),
@@ -169,6 +182,13 @@ internal object NativeWebApis {
         BlinkFeature("WebXR"),
         BlinkFeature("DevicePosture", since = 132),
         BlinkFeature("ViewportSegments", since = 138),
+        BlinkFeature("PeriodicBackgroundSync"),
+        BlinkFeature("PaymentApp", since = 138),
+        BlinkFeature("ScrollbarColor"),
+        BlinkFeature("ScrollbarWidth"),
+        BlinkFeature("WebAppLaunchQueue", since = 140),
+        BlinkFeature("WebIdentityDigitalCredentials", since = 141),
+        BlinkFeature("WebHID", since = 158),
         BlinkFeature("SharedWorker", since = 148, until = 160, gate = Gate.MULTIPROCESS),
         BlinkFeature("FileSystem", gate = Gate.MULTIPROCESS),
         BlinkFeature("WebShare", gate = Gate.NO_BINDER),

@@ -51,10 +51,22 @@ class NativeWebApisTest {
     }
 
     @Test
-    fun `InstalledApp and WebHID are never requested`() {
+    fun `InstalledApp and BackgroundFetch are never requested`() {
         val all = NativeWebApis.requestedFeatures(major = 159, multiProcess = true, noBinderApplied = true)
         assertFalse("InstalledApp" in all)
-        assertFalse("WebHID" in all)
+        assertFalse("BackgroundFetch" in all)
+    }
+
+    @Test
+    fun `the extra page-visible features appear from their since major`() {
+        // ScrollbarColor is in from the 130 floor; PaymentApp only from 138, WebAppLaunchQueue from 140, WebHID from 158.
+        assertTrue("ScrollbarColor" in NativeWebApis.requestedFeatures(major = 130, multiProcess = true))
+        assertFalse("PaymentApp" in NativeWebApis.requestedFeatures(major = 137, multiProcess = true))
+        assertTrue("PaymentApp" in NativeWebApis.requestedFeatures(major = 138, multiProcess = true))
+        assertFalse("WebAppLaunchQueue" in NativeWebApis.requestedFeatures(major = 139, multiProcess = true))
+        assertTrue("WebAppLaunchQueue" in NativeWebApis.requestedFeatures(major = 140, multiProcess = true))
+        assertFalse("WebHID" in NativeWebApis.requestedFeatures(major = 157, multiProcess = true))
+        assertTrue("WebHID" in NativeWebApis.requestedFeatures(major = 158, multiProcess = true))
     }
 
     @Test
@@ -77,6 +89,8 @@ class NativeWebApisTest {
             "Notifications", "PushMessaging", "ScriptedSpeechSynthesis", "Presentation", "RemotePlayback",
             "MediaSession", "SharedWorker", "FileSystem", "WebBluetooth", "WebUSB", "Serial",
             "WebXR", "DevicePosture", "ViewportSegments",
+            "PeriodicBackgroundSync", "PaymentApp", "ScrollbarColor", "ScrollbarWidth",
+            "WebAppLaunchQueue", "WebIdentityDigitalCredentials", "WebHID",
         )
         assertEquals(required.toSet(), all.toSet())
     }

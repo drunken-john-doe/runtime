@@ -63,6 +63,13 @@ object Entry : WebViewPatches, WebViewPatchesV2 {
      */
     private val APPLY_ORDER = listOf(NO_BINDER_DROP, NATIVE_WEB_APIS, REQUESTED_WITH)
 
+    /**
+     * Orders the requested [ids] for [applyAll]: the ids [APPLY_ORDER] lists first, in that order, then any id it
+     * does not list after them in the request's own order (a stable sort). The result is keyed back by id, so the
+     * order is never caller-visible; it only fixes which patch's work runs before which.
+     */
+    internal fun applyOrder(ids: Collection<String>): List<String> = ids.sortedBy { APPLY_ORDER.indexOf(it).takeIf { i -> i >= 0 } ?: APPLY_ORDER.size }
+
     // One requested-with apply runs at a time in this process.
     private val applyLock = Mutex()
 
@@ -79,8 +86,7 @@ object Entry : WebViewPatches, WebViewPatchesV2 {
         // library itself, so reading it per patch would tell native-web-apis the library was already present even
         // on a cold process. native-web-apis turns this into its applied/next-renderer status.
         val webViewAlreadyLoaded = NATIVE_WEB_APIS in requests && webViewAlreadyLoaded()
-        val results = requests.keys
-            .sortedBy { APPLY_ORDER.indexOf(it).takeIf { i -> i >= 0 } ?: APPLY_ORDER.size }
+        val results = applyOrder(requests.keys)
             .associateWith { id ->
                 val version = PATCH_VERSIONS[id] ?: 0
                 val status = catalogStatus(PATCH_VERSIONS[id], requests.getValue(id))

@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.webkit.WebView
 import keiyoushi.lib.webviewpatch.WebViewPatches
+import keiyoushi.lib.webviewpatch.WebViewPatchesV2
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -34,7 +35,7 @@ import kotlinx.coroutines.withContext
  * WebView request until it has read the statuses. The WebView library is mapped before the first navigation by
  * [warmWebViewLibrary].
  */
-object Entry : WebViewPatches {
+object Entry : WebViewPatches, WebViewPatchesV2 {
 
     private const val REQUESTED_WITH = "requested-with"
     private const val NATIVE_WEB_APIS = "native-web-apis"
@@ -163,9 +164,9 @@ object Entry : WebViewPatches {
     private fun readRequest(request: Bundle): Map<String, Int> {
         val out = LinkedHashMap<String, Int>()
         for (key in request.keySet()) {
-            if (key == WebViewPatches.KEY_SCHEMA) continue
+            if (key == WebViewPatchesV2.KEY_SCHEMA) continue
             val nested = runCatching { request.getBundle(key) }.getOrNull() ?: continue
-            out[key] = nested.getInt(WebViewPatches.KEY_MIN_VERSION, 1)
+            out[key] = nested.getInt(WebViewPatchesV2.KEY_MIN_VERSION, 1)
         }
         return out
     }
@@ -173,40 +174,40 @@ object Entry : WebViewPatches {
     // Writes the plain per-id results back out as the result Bundle.
     private fun writeResponse(results: Map<String, PatchResponse>): Bundle {
         val bundle = Bundle()
-        bundle.putInt(WebViewPatches.KEY_SCHEMA, WebViewPatches.SCHEMA)
+        bundle.putInt(WebViewPatchesV2.KEY_SCHEMA, WebViewPatchesV2.SCHEMA)
         for ((id, result) in results) {
             val nested = Bundle()
-            nested.putString(WebViewPatches.KEY_STATE, result.state)
-            result.scope?.let { nested.putString(WebViewPatches.KEY_SCOPE, it) }
-            result.detail?.let { nested.putString(WebViewPatches.KEY_DETAIL, it) }
-            nested.putInt(WebViewPatches.KEY_VERSION, result.version)
+            nested.putString(WebViewPatchesV2.KEY_STATE, result.state)
+            result.scope?.let { nested.putString(WebViewPatchesV2.KEY_SCOPE, it) }
+            result.detail?.let { nested.putString(WebViewPatchesV2.KEY_DETAIL, it) }
+            nested.putInt(WebViewPatchesV2.KEY_VERSION, result.version)
             bundle.putBundle(id, nested)
         }
         return bundle
     }
 }
 
-/** One patch's [WebViewPatches.applyAll] result as plain Kotlin fields, before [Bundle] serialisation. */
+/** One patch's [WebViewPatchesV2.applyAll] result as plain Kotlin fields, before [Bundle] serialisation. */
 internal data class PatchResponse(val state: String, val scope: String?, val detail: String?, val version: Int)
 
 /**
  * Maps an [apply]-style [status] string and the patch's catalog [version] to the structured [PatchResponse] the
- * [WebViewPatches.applyAll] result carries. `"applied"` → [STATE_APPLIED][WebViewPatches.STATE_APPLIED];
- * `"applied:next-renderer"` → applied with [SCOPE_NEXT_RENDERER][WebViewPatches.SCOPE_NEXT_RENDERER];
+ * [WebViewPatchesV2.applyAll] result carries. `"applied"` → [STATE_APPLIED][WebViewPatchesV2.STATE_APPLIED];
+ * `"applied:next-renderer"` → applied with [SCOPE_NEXT_RENDERER][WebViewPatchesV2.SCOPE_NEXT_RENDERER];
  * `"unsupported:<detail>"`/`"failed:<detail>"` carry the detail; `"outdated:…"` and `"unknown"` map to their
  * states (the version field already carries the catalog version). An unrecognised head maps to
- * [STATE_FAILED][WebViewPatches.STATE_FAILED] carrying the whole status, never throwing.
+ * [STATE_FAILED][WebViewPatchesV2.STATE_FAILED] carrying the whole status, never throwing.
  */
 internal fun statusToResponse(status: String, version: Int): PatchResponse {
     val head = status.substringBefore(':')
     val tail = status.substringAfter(':', "").ifEmpty { null }
     return when (head) {
-        WebViewPatches.STATE_APPLIED -> PatchResponse(WebViewPatches.STATE_APPLIED, scope = tail, detail = null, version = version)
-        WebViewPatches.STATE_UNSUPPORTED -> PatchResponse(WebViewPatches.STATE_UNSUPPORTED, scope = null, detail = tail, version = version)
-        WebViewPatches.STATE_FAILED -> PatchResponse(WebViewPatches.STATE_FAILED, scope = null, detail = tail, version = version)
-        WebViewPatches.STATE_OUTDATED -> PatchResponse(WebViewPatches.STATE_OUTDATED, scope = null, detail = null, version = version)
-        WebViewPatches.STATE_UNKNOWN -> PatchResponse(WebViewPatches.STATE_UNKNOWN, scope = null, detail = null, version = version)
-        else -> PatchResponse(WebViewPatches.STATE_FAILED, scope = null, detail = status, version = version)
+        WebViewPatchesV2.STATE_APPLIED -> PatchResponse(WebViewPatchesV2.STATE_APPLIED, scope = tail, detail = null, version = version)
+        WebViewPatchesV2.STATE_UNSUPPORTED -> PatchResponse(WebViewPatchesV2.STATE_UNSUPPORTED, scope = null, detail = tail, version = version)
+        WebViewPatchesV2.STATE_FAILED -> PatchResponse(WebViewPatchesV2.STATE_FAILED, scope = null, detail = tail, version = version)
+        WebViewPatchesV2.STATE_OUTDATED -> PatchResponse(WebViewPatchesV2.STATE_OUTDATED, scope = null, detail = null, version = version)
+        WebViewPatchesV2.STATE_UNKNOWN -> PatchResponse(WebViewPatchesV2.STATE_UNKNOWN, scope = null, detail = null, version = version)
+        else -> PatchResponse(WebViewPatchesV2.STATE_FAILED, scope = null, detail = status, version = version)
     }
 }
 
